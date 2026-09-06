@@ -58,112 +58,99 @@ if ((Test-Path $OfficeSetup) -and (Test-Path $OfficeConfig)) {
 }
 
 # ==========================================
-# 2.Download & Silent Install Adobe Acrobat Pro 2026 from Cloudflare R2
-# Raw Split Volumes: AAP2026.zip.001 - AAP2026.zip.009
-# ==========================================
-# ==========================================
-# Fix: Bypass Defender Blocking via Exclusion & Unblock
+# 2 Download & Silent Install Adobe Acrobat Classic 2024
+# Binary Stream Merge (.zip.001 - .zip.010) + Native Unzip + GenP Copy
 # ==========================================
 
-$TempDir    = "$env:TEMP\AdobeAcrobatInstall"
-$ExtractDir = "$TempDir\Extracted"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+$ProgressPreference = 'SilentlyContinue'
 
-if (-not (Test-Path $TempDir))    { New-Item -Path $TempDir -ItemType Directory -Force | Out-Null }
-if (-not (Test-Path $ExtractDir)) { New-Item -Path $ExtractDir -ItemType Directory -Force | Out-Null }
+$R2BaseUrl     = "https://chows.cloud/ABC2024"
+$TempDir       = "$env:TEMP\AdobeAcrobatInstall"
+$ExtractDir    = "$TempDir\Extracted"
+$MaterialDir   = "C:\Temp\Materials"
+$GenPFileName  = "GenP-v4.2.1.exe"
+$MergedZip     = Join-Path $TempDir "ABC2024_Merged.zip"
+
+if (-not (Test-Path $TempDir))     { New-Item -Path $TempDir -ItemType Directory -Force | Out-Null }
+if (-not (Test-Path $ExtractDir))  { New-Item -Path $ExtractDir -ItemType Directory -Force | Out-Null }
+if (-not (Test-Path $MaterialDir)) { New-Item -Path $MaterialDir -ItemType Directory -Force | Out-Null }
 
 Write-Host "[!] Adding Exclusion Paths to Defender..." -ForegroundColor Cyan
 Add-MpPreference -ExclusionPath $TempDir -ErrorAction SilentlyContinue
 Add-MpPreference -ExclusionPath $ExtractDir -ErrorAction SilentlyContinue
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-$ProgressPreference = 'SilentlyContinue'
-
-$R2BaseUrl     = "https://chows.cloud/AAP2026"
-$TempDir       = "$env:TEMP\AdobeAcrobatInstall"
-$ExtractDir    = "$TempDir\Extracted"
-$TargetExeName = "Adobe.Acrobat.Pro.v2026.002.21869x64.exe"
-
-if (-not (Test-Path $TempDir))    { New-Item -Path $TempDir -ItemType Directory -Force | Out-Null }
-if (-not (Test-Path $ExtractDir)) { New-Item -Path $ExtractDir -ItemType Directory -Force | Out-Null }
-
-$AllFiles = 1..9 | ForEach-Object { "AAP2026.zip.{0:D3}" -f $_ }
-
-Write-Host "[!] Downloading Adobe Acrobat Pro 2026 split volumes (.001 - .009)..." -ForegroundColor Cyan
-
-foreach ($File in $AllFiles) {
-    $FileUrl     = "$R2BaseUrl/$File"
-    $Destination = Join-Path -Path $TempDir -ChildPath $File
-    
-    try {
-        Write-Host "  [+] Downloading $File..." -ForegroundColor Gray
-        Invoke-WebRequest -Uri $FileUrl -OutFile $Destination -UseBasicParsing -ErrorAction Stop
-    } catch {
-        Write-Host "  [!] Download failed for $File : $_" -ForegroundColor Red
-        Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-        return
-    }
-}
-
-Write-Host "[!] Binary merging .001 ~ .009 split volumes into AAP2026.zip..." -ForegroundColor Cyan
-$MergedZipPath = Join-Path -Path $TempDir -ChildPath "AAP2026.zip"
+Add-MpPreference -ExclusionPath $MaterialDir -ErrorAction SilentlyContinue
 
 try {
-    $OutputStream = [System.IO.File]::Create($MergedZipPath)
-    foreach ($FileName in $AllFiles) {
-        $FilePath = Join-Path -Path $TempDir -ChildPath $FileName
-        Write-Host "  [+] Merging $FileName..." -ForegroundColor Gray
+
+    $SplitFiles = 1..10 | ForEach-Object { "ABC2024.zip.{0:D3}" -f $_ }
+    $AllDownloads = $SplitFiles + $GenPFileName
+
+    Write-Host "[!] Downloading Adobe Acrobat Classic 2024 split packages & GenP..." -ForegroundColor Cyan
+    foreach ($File in $AllDownloads) {
+        Write-Host "  [+] Downloading $File..." -ForegroundColor Gray
+        $DestPath = Join-Path $TempDir $File
+        Invoke-WebRequest -Uri "$R2BaseUrl/$File" -OutFile $DestPath -UseBasicParsing -ErrorAction Stop
+        Unblock-File -Path $DestPath -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "[!] Merging binary split volumes into $MergedZip..." -ForegroundColor Cyan
+    $OutputStream = [System.IO.File]::Create($MergedZip)
+    
+    foreach ($File in $SplitFiles) {
+        $FilePath = Join-Path $TempDir $File
+        Write-Host "  [+] Combining $File..." -ForegroundColor Gray
         $InputStream = [System.IO.File]::OpenRead($FilePath)
         $InputStream.CopyTo($OutputStream)
         $InputStream.Close()
     }
     $OutputStream.Close()
-    Write-Host "  [OK] Successfully combined into AAP2026.zip!" -ForegroundColor Green
-} catch {
-    Write-Host "  [!] File stream merge failed: $_" -ForegroundColor Red
-    if ($OutputStream) { $OutputStream.Close() }
-    Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-    return
-}
+    Write-Host "  [OK] Binary merge complete." -ForegroundColor Green
 
-Write-Host "[!] Extracting merged Zip archive via native tar.exe..." -ForegroundColor Cyan
-
-try {
-    $ExtractProcess = Start-Process -FilePath "tar.exe" -ArgumentList "-xf `"$MergedZipPath`" -C `"$ExtractDir`"" -Wait -PassThru -NoNewWindow
-    
-    if ($ExtractProcess.ExitCode -eq 0) {
-        Write-Host "  [OK] Extraction completed successfully!" -ForegroundColor Green
-    } else {
-        Write-Host "  [!] tar.exe extraction failed with Exit Code: $($ExtractProcess.ExitCode)" -ForegroundColor Red
-        return
-    }
-} catch {
-    Write-Host "  [!] Failed to run tar.exe: $_" -ForegroundColor Red
-    return
-}
-
-Write-Host "[!] Locating installer and launching silent installation..." -ForegroundColor Cyan
-$InstallerPath = Get-ChildItem -Path $ExtractDir -Filter $TargetExeName -Recurse | Select-Object -First 1
-
-if ($InstallerPath) {
+    Write-Host "[!] Extracting merged zip via native tools..." -ForegroundColor Cyan
     try {
-        Write-Host "  [+] Running $($InstallerPath.Name) /S..." -ForegroundColor Gray
-        $Process = Start-Process -FilePath $InstallerPath.FullName -ArgumentList "/S" -Wait -PassThru -NoNewWindow
-        
-        if ($Process.ExitCode -eq 0 -or $Process.ExitCode -eq 3010) {
-            Write-Host "  [OK] Adobe Acrobat Pro 2026 installed successfully!" -ForegroundColor Green
-        } else {
-            Write-Host "  [!] Installer completed with Exit Code: $($Process.ExitCode)" -ForegroundColor Yellow
-        }
+        Expand-Archive -Path $MergedZip -DestinationPath $ExtractDir -Force -ErrorAction Stop
+        Write-Host "  [OK] Successfully extracted using Expand-Archive." -ForegroundColor Green
     } catch {
-        Write-Host "  [!] Installation execution failed: $_" -ForegroundColor Red
+        Write-Host "  [!] Expand-Archive failed, falling back to native tar.exe..." -ForegroundColor Yellow
+        tar.exe -xf $MergedZip -C $ExtractDir
     }
-} else {
-    Write-Host "  [!] Could not find $TargetExeName in extracted directory!" -ForegroundColor Red
+
+    Get-ChildItem -Path $ExtractDir -Recurse | Unblock-File -ErrorAction SilentlyContinue
+
+    Write-Host "[!] Locating setup installer..." -ForegroundColor Cyan
+    $Installer = Get-ChildItem -Path $ExtractDir -Filter "Setup.exe" -Recurse | Select-Object -First 1
+    if (-not $Installer) {
+        $Installer = Get-ChildItem -Path $ExtractDir -Filter "*.exe" -Recurse | Where-Object { $_.Name -notmatch "cmd|7z" } | Select-Object -First 1
+    }
+
+    if ($Installer) {
+        Write-Host "  [+] Running $($Installer.FullName) /sAll /rs..." -ForegroundColor Gray
+        $Process = Start-Process -FilePath $Installer.FullName -ArgumentList "/sAll /rs" -Wait -PassThru -NoNewWindow
+        Write-Host "  [OK] Installation completed with Exit Code: $($Process.ExitCode)" -ForegroundColor Green
+    } else {
+        throw "Could not find valid Setup.exe in extracted directory!"
+    }
+    
+    Write-Host "[!] Copying $GenPFileName to $MaterialDir..." -ForegroundColor Cyan
+    $GenPSource = Join-Path $TempDir $GenPFileName
+    $GenPDest   = Join-Path $MaterialDir $GenPFileName
+
+    if (Test-Path $GenPSource) {
+        Copy-Item -Path $GenPSource -Destination $GenPDest -Force
+        Write-Host "  [OK] Successfully copied GenP to $GenPDest" -ForegroundColor Green
+    } else {
+        Write-Host "  [!] $GenPFileName not found in temp directory!" -ForegroundColor Yellow
+    }
+
+} catch {
+    Write-Host "  [!] Script execution failed: $_" -ForegroundColor Red
+} finally {
+    
+    Write-Host "[!] Cleaning up temporary installation files..." -ForegroundColor Cyan
+    Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "[OK] Cleanup complete." -ForegroundColor Green
 }
-
-Write-Host "[!] Cleaning up temporary files..." -ForegroundColor Cyan
-Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "[OK] Cleanup completed. Script finished." -ForegroundColor Green
-
 # ------------------------------------------------------------------------------
 # 3. PotPlayer
 # ------------------------------------------------------------------------------
