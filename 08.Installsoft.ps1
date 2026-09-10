@@ -83,7 +83,7 @@ Add-MpPreference -ExclusionPath $MaterialDir -ErrorAction SilentlyContinue
 
 try {
 
-    $SplitFiles = 1..10 | ForEach-Object { "ABC2024.zip.{0:D3}" -f $_ }
+    $SplitFiles = 1..8 | ForEach-Object { "ABC2024.zip.{0:D3}" -f $_ }
     $AllDownloads = $SplitFiles + $GenPFileName
 
     Write-Host "[!] Downloading Adobe Acrobat Classic 2024 split packages & GenP..." -ForegroundColor Cyan
