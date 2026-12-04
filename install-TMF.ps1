@@ -15,12 +15,12 @@ $ScriptDir = "C:\Windows\Setup\Scripts"
 $Modules = @(
     @{ Name = "00.Pwrcfg.ps1"; Desc = "Apply Power Config" },
     @{ Name = "02.InstallNet35.ps1"; Desc = "Installing .Net 3.5" },
-    @{ Name = "03.InstallLangPK.ps1"; Desc = "Installing Language Packs" },
+    @{ Name = "03.InstallLangPK-TMF.ps1"; Desc = "Installing Language Packs" },
     @{ Name = "04.DebloatApp.ps1"; Desc = "Debloating" },
     @{ Name = "05.RemoveOneDrv.ps1"; Desc = "Removing OneDrive" },
     @{ Name = "06.SysTweak.ps1"; Desc = "Applying Registry & System Tweaks" },
     @{ Name = "07.Startmenu.ps1"; Desc = "Applying Custom Start Menu" },
-    @{ Name = "08.InstallSoft.ps1"; Desc = "Installing System Software" }
+    @{ Name = "08.InstallSoft-TMF.ps1"; Desc = "Installing System Software" }
 )
 
 $TotalSteps = $Modules.Count
